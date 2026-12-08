@@ -1,0 +1,377 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const data = window.BIKE_COUNTS;
+const dayNames = { weekday: 'Weekday', weekend: 'Weekend' };
+const days = Object.keys(dayNames);
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+const dates = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+const labels = { brooklyn: 'Brooklyn', manhattan: 'Manhattan', williamsburg: 'Williamsburg', queensboro: 'Queensboro' };
+const crossings = {
+  brooklyn: { ends: [[-74.0001, 40.7111], [-73.9904, 40.7008]], offset: [-69, 34] },
+  manhattan: { ends: [[-73.9935, 40.7125], [-73.9838, 40.7003]], offset: [-82, -29] },
+  williamsburg: { ends: [[-73.9789, 40.7138], [-73.9635, 40.7084]], offset: [17, 10] },
+  queensboro: { ends: [[-73.9606, 40.7593], [-73.9455, 40.7514]], offset: [13, -17] },
+};
+const palette = ['#eef4de', '#dcebc4', '#bddba5', '#90c485', '#58a66d', '#2a7d57', '#165441'];
+const bins = [25, 75, 150, 250, 400, 550];
+const minimumCoverage = 0.8;
+const selection = { bridge: 'brooklyn', direction: 'both', day: 'weekday', hour: 8, compareDay: 'weekday' };
+const bridgeById = new Map((data?.bridges ?? []).map(bridge => [bridge.id, bridge]));
+const metricKey = (bridge, direction, day, hour) => [bridge, direction, day, hour].join('/');
+const metrics = new Map((data?.hourly ?? []).map(row => [metricKey(row.bridge, row.direction, row.dayType, row.hour), row]));
+const metric = (bridge, direction, day, hour) => metrics.get(metricKey(bridge, direction, day, hour));
+
+function element(tag, content, className) {
+  const node = document.createElement(tag);
+  if (content != null) node.textContent = content;
+  if (className) node.className = className;
+  return node;
+}
+
+function hourLabel(hour, short = false) {
+  const display = hour % 12 || 12;
+  const meridiem = hour % 24 < 12 ? 'a.m.' : 'p.m.';
+  return short ? display + meridiem[0] : display + ' ' + meridiem;
+}
+
+function windowLabel(hour) {
+  if (hour % 12 === 11) return hourLabel(hour) + '–' + hourLabel(hour + 1);
+  return (hour % 12 || 12) + '–' + hourLabel(hour + 1);
+}
+
+function format(value) {
+  return value == null ? '—' : number.format(value);
+}
+
+function percent(value) {
+  return value == null ? '—' : number.format(value * 100) + '%';
+}
+
+function available(row) {
+  return row?.median != null && row.coverage >= minimumCoverage;
+}
+
+function color(value) {
+  const index = bins.findIndex(limit => value < limit);
+  return palette[index === -1 ? palette.length - 1 : index];
+}
+
+function filteredRows(bridge = selection.bridge, direction = selection.direction) {
+  return days.flatMap(day => Array.from({ length: 24 }, (_, hour) => metric(bridge, direction, day, hour)).filter(Boolean));
+}
+
+function updatePressed(container, key, value) {
+  for (const button of container.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset[key] === value));
+  }
+}
+
+function makeBridgeButtons() {
+  for (const [id, name] of Object.entries(labels)) {
+    const tab = element('button', name);
+    tab.type = 'button';
+    tab.dataset.bridge = id;
+    tab.addEventListener('click', () => chooseBridge(id));
+    byId('bridge-control').append(tab);
+
+    const marker = element('button', name, 'map-point');
+    marker.type = 'button';
+    marker.dataset.bridge = id;
+    marker.setAttribute('aria-label', 'Explore ' + name + ' Bridge');
+    marker.addEventListener('click', () => {
+      chooseBridge(id);
+      tab.focus({ preventScroll: true });
+      byId('explore').scrollIntoView({ block: 'start' });
+    });
+    byId('map-points').append(marker);
+  }
+}
+
+function chooseBridge(id, day = selection.day, hour = selection.hour) {
+  if (!bridgeById.has(id)) return;
+  const directions = bridgeById.get(id).directions ?? [];
+  selection.bridge = id;
+  selection.day = day;
+  selection.hour = hour;
+  if (!directions.some(direction => direction.id === selection.direction)) selection.direction = 'both';
+  updatePressed(byId('bridge-control'), 'bridge', id);
+  updatePressed(byId('map-points'), 'bridge', id);
+  const select = byId('direction-select');
+  select.replaceChildren(...directions.map(direction => new Option(direction.label, direction.id)));
+  select.value = selection.direction;
+  byId('direction-control').hidden = directions.length < 2;
+  renderMap();
+  renderHeatmap();
+}
+
+function renderLegend() {
+  const steps = element('span', null, 'legend-steps');
+  steps.setAttribute('aria-hidden', 'true');
+  palette.forEach((value, index) => {
+    const swatch = element('i', null, 'swatch');
+    swatch.style.background = value;
+    const lower = index === 0 ? 0 : bins[index - 1];
+    swatch.title = index === bins.length ? lower + '+ cyclists' : lower + ' to under ' + bins[index] + ' cyclists';
+    steps.append(swatch);
+  });
+  byId('legend').append(element('span', '0'), steps, element('span', bins.at(-1) + '+ cyclists'));
+}
+
+function renderHeatmap() {
+  const table = byId('heatmap');
+  const head = table.createTHead();
+  head.replaceChildren();
+  const heading = head.insertRow();
+  const dayHeader = element('th', 'Day type');
+  dayHeader.scope = 'col';
+  heading.append(dayHeader);
+  for (let hour = 0; hour < 24; hour++) {
+    const label = element('th', hour % 3 === 0 ? hourLabel(hour, true) : '');
+    label.scope = 'col';
+    label.setAttribute('aria-label', hourLabel(hour));
+    heading.append(label);
+  }
+  table.tBodies[0]?.remove();
+  const body = table.createTBody();
+  for (const day of days) {
+    const row = body.insertRow();
+    const label = element('th', dayNames[day]);
+    label.scope = 'row';
+    row.append(label);
+    for (let hour = 0; hour < 24; hour++) {
+      const cell = row.insertCell();
+      const values = metric(selection.bridge, selection.direction, day, hour);
+      const button = element('button');
+      button.type = 'button';
+      button.dataset.day = day;
+      button.dataset.hour = String(hour);
+      button.style.setProperty('--cell', color(values?.median ?? 0));
+      button.classList.toggle('missing', !available(values));
+      const description = values?.median == null ? 'No observed hours' : format(values.median) + ' median cyclists' + (available(values) ? '' : ', limited data');
+      button.setAttribute('aria-label', dayNames[day] + ' ' + windowLabel(hour) + ', ' + description);
+      button.addEventListener('click', () => selectHour(day, hour));
+      button.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') renderDetail(day, hour);
+      });
+      button.addEventListener('keydown', navigateHeatmap);
+      cell.append(button);
+    }
+  }
+  table.onpointerleave = () => renderDetail(selection.day, selection.hour);
+  byId('chart-title').textContent = bridgeById.get(selection.bridge).name + ' · Typical cyclists per hour';
+  selectHour(selection.day, selection.hour);
+  renderDataTable();
+}
+
+function navigateHeatmap(event) {
+  const { day, hour } = event.currentTarget.dataset;
+  const arrows = { ArrowLeft: -1, ArrowRight: 1 };
+  let nextDay = day;
+  let nextHour = Number(hour);
+  if (event.key in arrows) nextHour = Math.max(0, Math.min(23, nextHour + arrows[event.key]));
+  else if (event.key === 'ArrowUp') nextDay = 'weekday';
+  else if (event.key === 'ArrowDown') nextDay = 'weekend';
+  else if (event.key === 'Home') nextHour = 0;
+  else if (event.key === 'End') nextHour = 23;
+  else return;
+  event.preventDefault();
+  selectHour(nextDay, nextHour);
+  byId('heatmap').querySelector('button[tabindex="0"]').focus();
+}
+
+function selectHour(day, hour) {
+  selection.day = day;
+  selection.hour = hour;
+  byId('heatmap').querySelectorAll('button').forEach(button => {
+    const active = button.dataset.day === day && Number(button.dataset.hour) === hour;
+    button.tabIndex = active ? 0 : -1;
+    button.setAttribute('aria-pressed', String(active));
+  });
+  renderDetail(day, hour);
+}
+
+function renderDetail(day, hour) {
+  const row = metric(selection.bridge, selection.direction, day, hour);
+  const detail = byId('hour-detail');
+  const fields = [
+    [windowLabel(hour), dayNames[day]],
+    [format(row?.median), 'Median cyclists'],
+    [row?.q1 == null ? '—' : format(row.q1) + '–' + format(row.q3), 'Middle 50% of observations'],
+    [row ? row.n + ' of ' + row.expected : '—', 'Observed hours'],
+  ];
+  detail.replaceChildren(...fields.map(([value, label]) => {
+    const group = element('div');
+    group.append(element('strong', value), element('span', label));
+    return group;
+  }));
+  if (!available(row)) detail.append(element('p', 'This hour has fewer complete observations than the comparison threshold.', 'warning'));
+}
+
+function renderDataTable() {
+  const table = element('table', null, 'numbers');
+  table.createCaption().textContent = 'Hourly counts for ' + bridgeById.get(selection.bridge).name;
+  const heading = table.createTHead().insertRow();
+  for (const title of ['Day', 'Hour', 'Median', '25th pct.', '75th pct.', 'Observed', 'Coverage']) {
+    const header = element('th', title);
+    header.scope = 'col';
+    heading.append(header);
+  }
+  const body = table.createTBody();
+  for (const row of filteredRows()) {
+    const current = body.insertRow();
+    for (const value of [dayNames[row.dayType], hourLabel(row.hour), format(row.median), format(row.q1), format(row.q3), row.n, percent(row.coverage)]) current.insertCell().textContent = value;
+  }
+  byId('table-wrap').replaceChildren(table);
+}
+
+function chooseQuietHour(bridge) {
+  const daytime = filteredRows(bridge, 'both').filter(row => row.dayType === selection.compareDay && row.hour >= 7 && row.hour < 20 && available(row));
+  return daytime.sort((first, second) => first.median - second.median || first.hour - second.hour)[0];
+}
+
+function renderComparison() {
+  updatePressed(byId('day-control'), 'day', selection.compareDay);
+  const cards = data.bridges.map(bridge => {
+    const card = element('article', null, 'compare-card');
+    const quiet = chooseQuietHour(bridge.id);
+    card.append(element('h3', bridge.name), element('strong', quiet ? windowLabel(quiet.hour) : 'Limited data'));
+    if (!quiet) return card;
+    card.append(element('p', format(quiet.median) + ' median cyclists'));
+    const button = element('button', 'See this hour');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'See ' + bridge.name + ' ' + dayNames[quiet.dayType] + ' ' + windowLabel(quiet.hour));
+    button.addEventListener('click', () => {
+      selection.direction = 'both';
+      chooseBridge(bridge.id, quiet.dayType, quiet.hour);
+      const current = byId('heatmap').querySelector('button[tabindex="0"]');
+      const viewport = byId('heatmap').parentElement;
+      viewport.scrollLeft += current.getBoundingClientRect().left - viewport.getBoundingClientRect().left - viewport.clientWidth / 2;
+      current.focus({ preventScroll: true });
+      byId('explore').scrollIntoView({ block: 'start' });
+    });
+    card.append(button);
+    return card;
+  });
+  byId('compare-list').replaceChildren(...cards);
+}
+
+function renderMethods() {
+  const { start, end } = data.metadata;
+  if (start && end) {
+    const dateLabel = value => dates.format(new Date(value + 'T12:00:00Z'));
+    byId('study-period').textContent = dateLabel(start) + ' – ' + dateLabel(end) + ' · Four bridges';
+  }
+  const benchmark = element('a', 'NYC DOT’s June 2025 counts');
+  benchmark.href = 'https://www.nyc.gov/html/dot/downloads/pdf/east-river-bridge-24hr-cyclist-count-jun2025.pdf';
+  const paragraph = byId('selection-method');
+  paragraph.replaceChildren('We use the common year with continuous records across all four bridges. The totals for June 1–7, 2025 match ', benchmark, ' for every bridge and day. The spring clock change skipped one hour in March.');
+  const dictionary = element('a', 'NYC DOT data dictionary');
+  dictionary.href = data.metadata.dataDictionary;
+  byId('direction-method').replaceChildren('The ', dictionary, ' defines IN as entering Manhattan and OUT as leaving Manhattan. Select either direction or view the combined total.');
+  const list = element('ul');
+  for (const bridge of data.bridges) {
+    const rows = filteredRows(bridge.id, 'both');
+    const sum = key => rows.reduce((total, row) => total + row[key], 0);
+    list.append(element('li', bridge.name + ' · ' + number.format(sum('n')) + ' of ' + number.format(sum('expected')) + ' hours'));
+  }
+  byId('coverage-summary').append(list);
+}
+
+function renderMap() {
+  const canvas = byId('bridge-map');
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const density = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * density);
+  canvas.height = Math.round(height * density);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(density, density);
+
+  const project = ([lon, lat]) => [width * (lon + 74.027) / 0.112, height * (40.780 - lat) / 0.096];
+  ctx.strokeStyle = '#ceded310';
+  ctx.lineWidth = 1;
+  for (let x = 18; x < width; x += 36) {
+    for (let y = 18; y < height; y += 36) ctx.strokeRect(x, y, 1, 1);
+  }
+  for (const feature of window.BOROUGHS?.features ?? []) {
+    const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+    for (const polygon of polygons) {
+      ctx.beginPath();
+      for (const ring of polygon) {
+        ring.forEach((point, i) => i === 0 ? ctx.moveTo(...project(point)) : ctx.lineTo(...project(point)));
+        ctx.closePath();
+      }
+      ctx.fillStyle = '#2b4b43';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#7d9d7d77';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  ctx.font = '700 10px system-ui';
+  ctx.fillStyle = '#bfd1b8bb';
+  ctx.textAlign = 'center';
+  const boroughLabels = [['MANHATTAN', [-73.993, 40.748]], ['QUEENS', [-73.928, 40.743]], ['BROOKLYN', [-73.950, 40.693]]];
+  for (const [title, position] of boroughLabels) ctx.fillText(title, ...project(position));
+
+  for (const [id, crossing] of Object.entries(crossings)) {
+    const [first, second] = crossing.ends.map(project);
+    const center = first.map((number, index) => (number + second[index]) / 2);
+    const current = id === selection.bridge;
+    const marker = byId('map-points').querySelector('[data-bridge="' + id + '"]');
+    const left = Math.max(6, Math.min(width - marker.offsetWidth - 6, center[0] + crossing.offset[0]));
+    const top = center[1] + crossing.offset[1];
+    marker.style.left = left + 'px';
+    marker.style.top = top + 'px';
+    ctx.beginPath();
+    ctx.moveTo(...first);
+    ctx.lineTo(...second);
+    ctx.strokeStyle = current ? '#d7efaf' : '#b8d5ad';
+    ctx.lineWidth = current ? 4 : 2.4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(...center);
+    ctx.lineTo(left + 12, top);
+    ctx.strokeStyle = '#c9dec1a0';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(...center, current ? 4.2 : 3, 0, 2 * Math.PI);
+    ctx.fillStyle = current ? '#e4f9bd' : '#b8d5ad';
+    ctx.fill();
+  }
+}
+
+if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
+  makeBridgeButtons();
+  renderLegend();
+  chooseBridge(selection.bridge);
+  renderComparison();
+  renderMethods();
+  if (location.protocol === 'file:') {
+    const source = byId('download-source');
+    source.href = '../analysis.py';
+    source.textContent = 'Download analysis script (Python) ↓';
+  }
+  byId('direction-select').addEventListener('change', event => {
+    selection.direction = event.target.value;
+    renderHeatmap();
+  });
+  byId('day-control').addEventListener('click', event => {
+    if (event.target.dataset.day) {
+      selection.compareDay = event.target.dataset.day;
+      renderComparison();
+    }
+  });
+  new ResizeObserver(renderMap).observe(byId('bridge-map'));
+} else {
+  byId('data-error').hidden = false;
+  byId('data-error').textContent = 'The count summaries could not load. Reopen the report with the full project folder available.';
+  byId('table-details').hidden = true;
+  byId('compare').hidden = true;
+  byId('download-counts').hidden = true;
+}
