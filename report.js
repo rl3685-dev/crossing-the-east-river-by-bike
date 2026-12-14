@@ -6,6 +6,7 @@ const dayNames = { weekday: 'Weekday', weekend: 'Weekend' };
 const days = Object.keys(dayNames);
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const dates = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+const monthNames = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const labels = { brooklyn: 'Brooklyn', manhattan: 'Manhattan', williamsburg: 'Williamsburg', queensboro: 'Queensboro' };
 const crossings = {
   brooklyn: { ends: [[-74.0001, 40.7111], [-73.9904, 40.7008]], offset: [-69, 34] },
@@ -16,11 +17,15 @@ const crossings = {
 const palette = ['#eef4de', '#dcebc4', '#bddba5', '#90c485', '#58a66d', '#2a7d57', '#165441'];
 const bins = [25, 75, 150, 250, 400, 550];
 const minimumCoverage = 0.8;
-const selection = { bridge: 'brooklyn', direction: 'both', day: 'weekday', hour: 8, compareDay: 'weekday' };
+const selection = { bridge: 'brooklyn', direction: 'both', day: 'weekday', hour: 8, compareDay: 'weekday', month: 'all' };
 const bridgeById = new Map((data?.bridges ?? []).map(bridge => [bridge.id, bridge]));
 const metricKey = (bridge, direction, day, hour) => [bridge, direction, day, hour].join('/');
-const metrics = new Map((data?.hourly ?? []).map(row => [metricKey(row.bridge, row.direction, row.dayType, row.hour), row]));
-const metric = (bridge, direction, day, hour) => metrics.get(metricKey(bridge, direction, day, hour));
+const periodRows = { all: data?.hourly ?? [], ...data?.monthly };
+const metrics = new Map(Object.entries(periodRows).map(([period, rows]) => [
+  period, new Map(rows.map(row => [metricKey(row.bridge, row.direction, row.dayType, row.hour), row]))
+]));
+const metric = (bridge, direction, day, hour) => metrics.get(selection.month).get(metricKey(bridge, direction, day, hour));
+const periodLabel = () => selection.month === 'all' ? 'All months' : monthNames.format(new Date(selection.month + '-01T00:00:00Z'));
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -84,6 +89,24 @@ function makeBridgeButtons() {
     });
     byId('map-points').append(marker);
   }
+}
+
+function makeMonthControl() {
+  const select = byId('month-select');
+  for (const month of Object.keys(data.monthly ?? {}).sort()) {
+    select.add(new Option(monthNames.format(new Date(month + '-01T00:00:00Z')), month));
+  }
+  byId('month-control').hidden = select.options.length < 2;
+  select.value = selection.month;
+  select.addEventListener('change', () => {
+    selection.month = select.value;
+    for (const span of document.querySelectorAll('.selected-period')) {
+      span.textContent = selection.month === 'all' ? '' : ' in ' + periodLabel();
+    }
+    renderHeatmap();
+    renderComparison();
+    renderRideIdeas();
+  });
 }
 
 function chooseBridge(id, day = selection.day, hour = selection.hour) {
@@ -160,7 +183,9 @@ function renderHeatmap() {
     }
   }
   table.onpointerleave = () => renderDetail(selection.day, selection.hour);
-  byId('chart-title').textContent = bridgeById.get(selection.bridge).name + ' · Typical cyclists per hour';
+  const bridgeName = bridgeById.get(selection.bridge).name;
+  byId('chart-title').textContent = bridgeName + ' · Typical cyclists per hour' + (selection.month === 'all' ? '' : ' in ' + periodLabel());
+  table.setAttribute('aria-label', bridgeName + ', ' + periodLabel() + ', median bicycle counts by hour and day type');
   selectHour(selection.day, selection.hour);
   renderDataTable();
 }
@@ -210,7 +235,7 @@ function renderDetail(day, hour) {
 
 function renderDataTable() {
   const table = element('table', null, 'numbers');
-  table.createCaption().textContent = 'Hourly counts for ' + bridgeById.get(selection.bridge).name;
+  table.createCaption().textContent = 'Hourly counts for ' + bridgeById.get(selection.bridge).name + ' · ' + periodLabel() + ' · ' + byId('direction-select').selectedOptions[0].text;
   const heading = table.createTHead().insertRow();
   for (const title of ['Day', 'Hour', 'Median', 'Observed', 'Coverage']) {
     const header = element('th', title);
@@ -298,9 +323,7 @@ function renderMethods() {
   byId('direction-method').replaceChildren('The ', dictionary, ' defines IN as entering Manhattan and OUT as leaving Manhattan. Select either direction or view the combined total.');
   const list = element('ul');
   for (const bridge of data.bridges) {
-    const rows = filteredRows(bridge.id, 'both');
-    const sum = key => rows.reduce((total, row) => total + row[key], 0);
-    list.append(element('li', bridge.name + ' · ' + number.format(sum('n')) + ' of ' + number.format(sum('expected')) + ' hours'));
+    list.append(element('li', bridge.name + ' · ' + number.format(bridge.completeHours) + ' of ' + number.format(bridge.expectedHours) + ' hours for the year'));
   }
   byId('coverage-summary').append(list);
 }
@@ -375,6 +398,7 @@ function renderMap() {
 
 if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   makeBridgeButtons();
+  makeMonthControl();
   byId('plan-bridge').addEventListener('change', event => chooseBridge(event.target.value));
   renderLegend();
   chooseBridge(selection.bridge);

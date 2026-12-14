@@ -62,12 +62,14 @@ h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
 .section-intro > p { max-width: 45ch; margin-bottom: .16rem; color: var(--muted); }
 .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--white); box-shadow: 0 4px 11px #162a2908; }
 .explorer-toolbar { display: flex; justify-content: space-between; align-items: end; gap: 1.1rem; flex-wrap: wrap; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); }
-.field-label, .direction { display: block; font-size: .75rem; font-weight: 750; color: var(--muted); }
+.field-label { display: block; font-size: .75rem; font-weight: 750; color: var(--muted); }
 .pills { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .45rem; }
 .pills button, select { border: 1px solid var(--line); background: var(--white); color: var(--ink); padding: .44rem .8rem; border-radius: 6px; font-size: .83rem; font-weight: 650; }
 .pills button:hover { border-color: var(--accent); }
 .pills button[aria-pressed="true"] { border-color: var(--deep); background: var(--deep); color: white; }
-.direction select { display: block; min-height: 37px; margin-top: .45rem; }
+.filters { display: flex; gap: .85rem; flex-wrap: wrap; }
+.filters select { display: block; width: 100%; min-height: 37px; margin-top: .45rem; }
+.selected-period { color: var(--accent); }
 .chart-body { padding: 1.35rem 1.5rem; }
 .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .6rem; }
 .chart-head h3 { font-size: 1.1rem; }
@@ -135,6 +137,8 @@ details summary { cursor: pointer; color: var(--deep); font-size: .85rem; font-w
 .footer { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding-block: 1.25rem; font-size: .8rem; }
 
 @media (max-width: 900px) {
+  .filters { flex: 1 1 100%; }
+  .filters label { flex: 1 1 10rem; }
   .wrap { width: calc(100% - 52px); }
   .hero { gap: 1.7rem; }
   h1 { font-size: clamp(3.1rem, 8.2vw, 5rem); }
@@ -158,6 +162,10 @@ details summary { cursor: pointer; color: var(--deep); font-size: .85rem; font-w
   .chart-note { flex-wrap: wrap; }
 }
 @media (max-width: 500px) {
+  .filters { gap: .55rem; }
+  .filters label { flex: 1 1 8rem; min-width: 0; }
+  .filters select { font-size: .76rem; padding-inline: .3rem; }
+  #direction-control { flex-basis: 9.7rem; }
   .masthead { flex-direction: column; align-items: start; gap: .65rem; padding-block: .85rem; }
   nav { width: 100%; justify-content: space-between; }
   .detail { grid-template-columns: 1fr 1fr; }
