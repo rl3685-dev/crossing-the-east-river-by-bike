@@ -46,15 +46,17 @@ h1 em { color: var(--accent); font-weight: inherit; white-space: nowrap; }
 .primary { display: inline-flex; justify-content: space-between; align-items: center; gap: 1.3rem; margin-top: 1.7rem; border-radius: 6px; padding: .77rem 1.03rem; background: var(--deep); color: white; font-size: .91rem; font-weight: 680; text-decoration: none; }
 .primary:hover { background: #255c4e; }
 .period { margin-top: .9rem; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.map-panel { position: relative; overflow: hidden; isolation: isolate; height: clamp(350px, 39vw, 465px); background: var(--river); border-radius: 14px; box-shadow: 0 9px 25px #162a2920; }
+.map-panel { container-type: inline-size; position: relative; overflow: hidden; isolation: isolate; height: clamp(350px, 39vw, 465px); background: var(--river); border-radius: 14px; box-shadow: 0 9px 25px #162a2920; }
 #bridge-map, .map-points { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-points { pointer-events: none; }
-.map-heading, .map-footer { position: absolute; z-index: 1; left: 18px; right: 18px; display: flex; justify-content: space-between; color: #dcebcf; text-transform: uppercase; font-size: .68rem; font-weight: 730; letter-spacing: .12em; pointer-events: none; }
-.map-heading { top: 16px; }
-.map-footer { bottom: 14px; color: #e0e8da; font-size: .6rem; }
+.map-heading { position: absolute; z-index: 1; top: 13px; left: 15px; right: 15px; display: flex; justify-content: space-between; color: #dcebcf; text-transform: uppercase; font-size: .66rem; font-weight: 730; letter-spacing: .12em; pointer-events: none; }
 .north { color: #f0f7e2; }
-.map-point { position: absolute; pointer-events: auto; transform: translateY(-50%); white-space: nowrap; border: 1px solid #c1d6bc66; border-radius: 999px; background: #172f2e; color: #f6f8eb; padding: .25rem .56rem; font-size: .69rem; font-weight: 700; box-shadow: 0 1px 6px #0b1f23aa; }
+.map-point { position: absolute; pointer-events: auto; transform: translateY(-50%); white-space: nowrap; border: 1px solid #c1d6bc66; border-radius: 999px; background: #172f2e; color: #f6f8eb; padding: .29rem .64rem; font-size: .75rem; font-weight: 700; box-shadow: 0 1px 6px #0b1f23aa; }
 .map-point:hover, .map-point[aria-pressed="true"] { background: #d3eab7; color: #173333; border-color: #d3eab7; }
+@container (max-width: 410px) {
+  .map-point { font-size: .66rem; padding: .24rem .45rem; }
+  .map-heading { font-size: .59rem; letter-spacing: .1em; }
+}
 .map-figure figcaption { margin-top: .7rem; color: var(--muted); font-size: .76rem; }
 .section { scroll-margin-top: 25px; }
 .section-intro { display: grid; align-items: end; grid-template-columns: 1.08fr .92fr; gap: 2.4rem; margin-bottom: 1.25rem; }

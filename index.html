@@ -6,10 +6,10 @@
   <meta name="description" content="Compare typical cycling volumes on four East River bridges, by hour and day type, using NYC Open Data.">
   <meta name="theme-color" content="#f8f6ef">
   <title>Crossing the East River by bike</title>
-  <link rel="stylesheet" href="style.css?v=6">
-  <script defer src="map-data.js"></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script defer src="map-data.js?v=7"></script>
   <script defer src="counts.js?v=4"></script>
-  <script defer src="report.js?v=6"></script>
+  <script defer src="report.js?v=7"></script>
 </head>
 <body>
   <a class="skip" href="#explore">Skip to the explorer</a>
@@ -37,9 +37,9 @@
           <div class="map-heading"><span>East River crossings</span><span class="north" aria-hidden="true">N ↑</span></div>
           <canvas id="bridge-map" aria-hidden="true"></canvas>
           <div id="map-points" class="map-points" aria-label="Select a bridge on the map"></div>
-          <div class="map-footer">Manhattan ↔ Brooklyn &amp; Queens</div>
+
         </div>
-        <figcaption>Bridge positions are approximate. Select a labeled crossing to see its counts.</figcaption>
+        <figcaption>Select a bridge to see its counts. The green lines follow NYC DOT’s mapped bike routes.</figcaption>
       </figure>
     </section>
 
@@ -143,6 +143,7 @@
           <ul>
             <li><a href="https://data.cityofnewyork.us/Transportation/Bicycle-and-Pedestrian-Counts/ct66-47at/about_data">Bicycle and Pedestrian Counts</a> · NYC DOT</li>
             <li><a href="https://data.cityofnewyork.us/Transportation/Bicycle-and-Pedestrian-Count-Sensors/6up2-gnw8">Bicycle and Pedestrian Count Sensors</a> · NYC DOT</li>
+            <li><a href="https://data.cityofnewyork.us/d/mzxg-pwib">New York City Bike Routes</a> · NYC DOT</li>
             <li><a href="https://data.cityofnewyork.us/City-Government/Borough-Boundaries/gthc-hcne">Borough Boundaries</a> · NYC Department of City Planning</li>
           </ul>
           <div class="download-row"><a id="download-counts" href="counts.csv" download>Full-year hourly counts (CSV) <span aria-hidden="true">↓</span></a><a href="monthly.csv" download>Hourly counts by month (CSV) <span aria-hidden="true">↓</span></a><a id="download-source" href="project-source.zip" download>Download source code (ZIP) <span aria-hidden="true">↓</span></a></div>

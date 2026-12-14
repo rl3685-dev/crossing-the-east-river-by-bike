@@ -8,12 +8,6 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const dates = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 const monthNames = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const labels = { overall: 'Overall', brooklyn: 'Brooklyn', manhattan: 'Manhattan', williamsburg: 'Williamsburg', queensboro: 'Queensboro' };
-const crossings = {
-  brooklyn: { ends: [[-74.0001, 40.7111], [-73.9904, 40.7008]], offset: [-69, 34] },
-  manhattan: { ends: [[-73.9935, 40.7125], [-73.9838, 40.7003]], offset: [-82, -29] },
-  williamsburg: { ends: [[-73.9789, 40.7138], [-73.9635, 40.7084]], offset: [17, 10] },
-  queensboro: { ends: [[-73.9606, 40.7593], [-73.9455, 40.7514]], offset: [13, -17] },
-};
 const palette = ['#eef4de', '#dcebc4', '#bddba5', '#90c485', '#58a66d', '#2a7d57', '#165441'];
 const bins = () => selection.bridge === 'overall'
   ? [100, 300, 600, 1000, 1600, 2200] : [25, 75, 150, 250, 400, 550];
@@ -420,7 +414,11 @@ function renderMap() {
   const ctx = canvas.getContext('2d');
   ctx.scale(density, density);
 
-  const project = ([lon, lat]) => [width * (lon + 74.027) / 0.112, height * (40.780 - lat) / 0.096];
+  const latitude = 40.729;
+  const longitude = -73.974;
+  const east = Math.cos(latitude * Math.PI / 180);
+  const scale = Math.min((height - 84) / 0.065, (width - 110) / 0.047);
+  const project = ([lon, lat]) => [width/2 + (lon - longitude) * east * scale, height/2 + (latitude - lat) * scale];
   ctx.strokeStyle = '#ceded310';
   ctx.lineWidth = 1;
   for (let x = 18; x < width; x += 36) {
@@ -442,39 +440,74 @@ function renderMap() {
     }
   }
 
-  ctx.font = '700 10px system-ui';
-  ctx.fillStyle = '#bfd1b8bb';
+  const compact = width < 410;
   ctx.textAlign = 'center';
-  const boroughLabels = [['MANHATTAN', [-73.993, 40.748]], ['QUEENS', [-73.928, 40.743]], ['BROOKLYN', [-73.950, 40.693]]];
-  for (const [title, position] of boroughLabels) ctx.fillText(title, ...project(position));
-
-  for (const [id, crossing] of Object.entries(crossings)) {
-    const [first, second] = crossing.ends.map(project);
-    const center = first.map((number, index) => (number + second[index]) / 2);
-    const current = selection.bridge === 'overall' || id === selection.bridge;
-    const marker = byId('map-points').querySelector('[data-bridge="' + id + '"]');
-    const left = Math.max(6, Math.min(width - marker.offsetWidth - 6, center[0] + crossing.offset[0]));
-    const top = center[1] + crossing.offset[1];
-    marker.style.left = left + 'px';
-    marker.style.top = top + 'px';
-    ctx.beginPath();
-    ctx.moveTo(...first);
-    ctx.lineTo(...second);
-    ctx.strokeStyle = current ? '#d7efaf' : '#b8d5ad';
-    ctx.lineWidth = current ? 4 : 2.4;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(...center);
-    ctx.lineTo(left + 12, top);
-    ctx.strokeStyle = '#c9dec1a0';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(...center, current ? 4.2 : 3, 0, 2 * Math.PI);
-    ctx.fillStyle = current ? '#e4f9bd' : '#b8d5ad';
-    ctx.fill();
+  ctx.fillStyle = '#c3d6b5c7';
+  ctx.font = '650 ' + (compact ? 9 : 11) + 'px system-ui';
+  const boroughs = [
+    ['MANHATTAN', [-73.9937, 40.747]],
+    ['QUEENS', [-73.932, 40.740]],
+    ['BROOKLYN', [-73.959, 40.6915]]
+  ];
+  for (const [text, position] of boroughs) {
+    const [x, y] = project(position);
+    const pad = ctx.measureText(text).width / 2 + 14;
+    ctx.fillText(text, Math.max(pad, Math.min(width - pad, x)), Math.min(height-15,y));
   }
+
+  // Anchor the leader to the actual bike path near the middle of each span.
+  const targets = {brooklyn:-73.9965,manhattan:-73.9903,williamsburg:-73.9724,queensboro:-73.9531};
+  const placements = {
+    brooklyn: [-1, compact ? 20 : 38, compact ? 32 : 42],
+    manhattan: [-1, compact ? 31 : 55, compact ? -45 : -60],
+    williamsburg: [1, compact ? 42 : 67, compact ? -17 : -24],
+    queensboro: [1, compact ? 20 : 46, compact ? -19 : -24]
+  };
+  for(const [id, paths] of Object.entries(window.BRIDGE_ROUTES)) {
+    const active = selection.bridge === 'overall' || selection.bridge === id;
+    const route = new Path2D();
+    let anchor;
+    for(const path of paths) {
+      route.moveTo(...project(path[0]));
+      for(let i=1;i<path.length;i++) {
+        route.lineTo(...project(path[i]));
+        const [a,b]=path[i-1], [c,d]=path[i];
+        if(a!==c && (a-targets[id])*(c-targets[id])<=0)
+          anchor=project([targets[id], b+(d-b)*(targets[id]-a)/(c-a)]);
+      }
+    }
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.lineWidth = compact ? 5 : 6;
+    ctx.strokeStyle='#122e2dc9';
+    ctx.stroke(route);
+    ctx.lineWidth = active ? (compact ? 2.8 : 3.6) : 2.3;
+    ctx.strokeStyle=active ? '#d7efaf' : '#90b899';
+    ctx.stroke(route);
+    const [x,y]=anchor;
+    const marker = byId('map-points').querySelector('[data-bridge="' + id + '"]');
+    const [side,dx,dy] = placements[id];
+    const w=marker.offsetWidth,h=marker.offsetHeight;
+    const left=Math.max(9,Math.min(width-w-9,x+(side===1?dx:-dx-w)));
+    const top=Math.max(35+h/2,Math.min(height-12-h/2,y+dy));
+    marker.style.left=left+'px';
+    marker.style.top=top+'px';
+    const end=left+(side===1 ? 9 : w-9);
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(end,top);
+    ctx.lineWidth=1.15;
+    ctx.strokeStyle='#c9dec1bc';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x,y,active ? 4.1 : 3,0,2*Math.PI);
+    ctx.fillStyle=active?'#e4f9bd':'#a9ceaf';
+    ctx.fill();
+    ctx.lineWidth=1.1;
+    ctx.strokeStyle='#244737';
+    ctx.stroke();
+  }
+
 }
 
 if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
