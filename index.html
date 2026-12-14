@@ -6,10 +6,10 @@
   <meta name="description" content="Compare typical cycling volumes on four East River bridges, by hour and day type, using NYC Open Data.">
   <meta name="theme-color" content="#f8f6ef">
   <title>Crossing the East River by bike</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script defer src="map-data.js"></script>
-  <script defer src="counts.js?v=3"></script>
-  <script defer src="report.js?v=3"></script>
+  <script defer src="counts.js?v=4"></script>
+  <script defer src="report.js?v=4"></script>
 </head>
 <body>
   <a class="skip" href="#explore">Skip to the explorer</a>
@@ -45,8 +45,8 @@
 
     <section id="explore" class="explore section wrap" aria-labelledby="explore-title">
       <div class="section-intro">
-        <div><p class="eyebrow">Hourly explorer</p><h2 id="explore-title">Find a quieter crossing</h2></div>
-        <p>Choose a bridge and a month, or use the full year. Darker cells show hours when more cyclists typically crossed.</p>
+        <div><p class="eyebrow">Bike counts</p><h2 id="explore-title">Find a quieter crossing</h2></div>
+        <p>Choose one bridge or select Overall for all four. Compare hours across the year or open the timeline to explore a month.</p>
       </div>
       <div class="panel explorer">
         <div class="explorer-toolbar">
@@ -54,19 +54,27 @@
             <span class="field-label" id="bridge-label">Bridge</span>
             <div class="pills" id="bridge-control" role="group" aria-labelledby="bridge-label"></div>
           </div>
-          <div class="filters">
-            <label class="field-label" id="month-control" hidden>Month <select id="month-select"><option value="all">All months</option></select></label>
-            <label class="field-label" id="direction-control" hidden>Direction <select id="direction-select"></select></label>
-          </div>
+          <label class="field-label" id="direction-control" hidden>Direction <select id="direction-select"></select></label>
         </div>
-        <div class="chart-body">
+        <div class="view-switch" id="view-control" role="group" aria-label="Chart view">
+          <button type="button" id="average-view" data-view="average" aria-pressed="true" aria-controls="hourly-panel">All-month average</button>
+          <button type="button" id="timeline-view" data-view="timeline" aria-pressed="false" aria-controls="timeline-panel">Monthly timeline</button>
+        </div>
+        <p id="data-error" role="status" hidden></p>
+        <div class="chart-body" id="timeline-panel" hidden>
           <div class="chart-head">
-            <h3 id="chart-title">Typical cyclists per hour</h3>
+            <h3 id="timeline-title"></h3>
+            <p id="timeline-hint">Select a bar to see that month’s hourly heatmap.</p>
+          </div>
+          <div id="timeline" role="group" aria-labelledby="timeline-title" aria-describedby="timeline-hint"></div>
+        </div>
+        <div class="chart-body" id="hourly-panel">
+          <div class="chart-head">
+            <h3 id="chart-title" tabindex="-1">Average crossings per hour</h3>
             <div class="legend" id="legend" aria-label="Heatmap legend"></div>
           </div>
-          <p id="data-error" role="status" hidden></p>
           <div class="heat-scroll" role="region" aria-label="Hourly heatmap">
-            <table class="heatmap" id="heatmap" aria-label="Median bicycle counts by hour and day type"></table>
+            <table class="heatmap" id="heatmap" aria-label="Average bicycle counts by hour and day type"></table>
           </div>
           <div class="chart-note"><span><i class="swatch missing" aria-hidden="true"></i> Limited data</span><span class="scroll-hint">Scroll sideways for more hours.</span><span>Use arrow keys to move between hours.</span></div>
           <div class="detail" id="hour-detail" aria-live="polite"></div>
@@ -112,12 +120,13 @@
       <div class="wrap">
         <div class="section-intro">
           <div><p class="eyebrow">Sources &amp; methods</p><h2 id="methods-title">How the counts become a guide</h2></div>
-          <p>The explorer shows the median bicycle count for each hour and how often the counters recorded a complete hour.</p>
+          <p>The timeline shows average daily crossings. We divide each month’s total by its number of days so that shorter and longer months are comparable.</p>
         </div>
         <div class="methods-grid">
           <article>
             <h3>From 15 minutes to one hour</h3>
-            <p>For each hour, we added four 15-minute bicycle counts from NYC DOT sensors. We calculated separate medians for weekdays and weekends in each month. “All months” uses every complete hour across the year. The month selection also applies to the quietest hours and ride suggestions.</p>
+            <p>We added four 15-minute counts for each hour. Overall combines counts from all four bridges for the same hour. The heatmap averages those hourly counts separately for weekdays and weekends, using either the full year or the selected month. The table also shows medians.</p>
+            <p>Choosing a month updates the quietest hours and ride suggestions. Both use the same hourly averages as the heatmap.</p>
             <p id="selection-method"></p>
             <p id="direction-method"></p>
             <details class="sensor-details"><summary>Counter selection</summary><p>We combined the legacy and newer flows within each selected sensor, which carry different counts. On the Brooklyn Bridge, we kept the roadway sensor and removed its duplicate feed. On the Manhattan Bridge, we included bicycle records from the bike path and the pedestrian path counters.</p></details>

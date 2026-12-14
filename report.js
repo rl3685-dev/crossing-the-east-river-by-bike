@@ -7,7 +7,7 @@ const days = Object.keys(dayNames);
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const dates = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 const monthNames = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const labels = { brooklyn: 'Brooklyn', manhattan: 'Manhattan', williamsburg: 'Williamsburg', queensboro: 'Queensboro' };
+const labels = { overall: 'Overall', brooklyn: 'Brooklyn', manhattan: 'Manhattan', williamsburg: 'Williamsburg', queensboro: 'Queensboro' };
 const crossings = {
   brooklyn: { ends: [[-74.0001, 40.7111], [-73.9904, 40.7008]], offset: [-69, 34] },
   manhattan: { ends: [[-73.9935, 40.7125], [-73.9838, 40.7003]], offset: [-82, -29] },
@@ -15,17 +15,28 @@ const crossings = {
   queensboro: { ends: [[-73.9606, 40.7593], [-73.9455, 40.7514]], offset: [13, -17] },
 };
 const palette = ['#eef4de', '#dcebc4', '#bddba5', '#90c485', '#58a66d', '#2a7d57', '#165441'];
-const bins = [25, 75, 150, 250, 400, 550];
+const bins = () => selection.bridge === 'overall'
+  ? [100, 300, 600, 1000, 1600, 2200] : [25, 75, 150, 250, 400, 550];
 const minimumCoverage = 0.8;
-const selection = { bridge: 'brooklyn', direction: 'both', day: 'weekday', hour: 8, compareDay: 'weekday', month: 'all' };
+const selection = { bridge: 'overall', direction: 'both', day: 'weekday', hour: 8, compareDay: 'weekday', month: 'all', view: 'average' };
 const bridgeById = new Map((data?.bridges ?? []).map(bridge => [bridge.id, bridge]));
+if (data?.bridges?.length) {
+  bridgeById.set('overall', { id: 'overall', name: 'All four bridges', directions: data.bridges[0].directions });
+}
 const metricKey = (bridge, direction, day, hour) => [bridge, direction, day, hour].join('/');
 const periodRows = { all: data?.hourly ?? [], ...data?.monthly };
 const metrics = new Map(Object.entries(periodRows).map(([period, rows]) => [
   period, new Map(rows.map(row => [metricKey(row.bridge, row.direction, row.dayType, row.hour), row]))
 ]));
 const metric = (bridge, direction, day, hour) => metrics.get(selection.month).get(metricKey(bridge, direction, day, hour));
-const periodLabel = () => selection.month === 'all' ? 'All months' : monthNames.format(new Date(selection.month + '-01T00:00:00Z'));
+const monthLabel = month => monthNames.format(new Date(month + '-01T00:00:00Z'));
+const periodLabel = () => selection.month === 'all' ? 'All months' : monthLabel(selection.month);
+const daysInPeriod = new Map();
+for (const row of data?.coverage ?? []) {
+  const key = row.date.slice(0, 7);
+  if (!daysInPeriod.has(key)) daysInPeriod.set(key, new Set());
+  daysInPeriod.get(key).add(row.date);
+}
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -51,11 +62,11 @@ function percent(value) {
 }
 
 function available(row) {
-  return row?.median != null && row.coverage >= minimumCoverage;
+  return row?.average != null && row.coverage >= minimumCoverage;
 }
 
 function color(value) {
-  const index = bins.findIndex(limit => value < limit);
+  const index = bins().findIndex(limit => value < limit);
   return palette[index === -1 ? palette.length - 1 : index];
 }
 
@@ -77,6 +88,7 @@ function makeBridgeButtons() {
     tab.addEventListener('click', () => chooseBridge(id));
     byId('bridge-control').append(tab);
     byId('plan-bridge').add(new Option(bridgeById.get(id).name, id));
+    if (id === 'overall') continue;
 
     const marker = element('button', name, 'map-point');
     marker.type = 'button';
@@ -91,22 +103,70 @@ function makeBridgeButtons() {
   }
 }
 
-function makeMonthControl() {
-  const select = byId('month-select');
-  for (const month of Object.keys(data.monthly ?? {}).sort()) {
-    select.add(new Option(monthNames.format(new Date(month + '-01T00:00:00Z')), month));
+function setView(view, month = 'all') {
+  selection.view = view;
+  selection.month = month;
+  for (const span of document.querySelectorAll('.selected-period')) {
+    span.textContent = month === 'all' ? '' : ' in ' + periodLabel();
   }
-  byId('month-control').hidden = select.options.length < 2;
-  select.value = selection.month;
-  select.addEventListener('change', () => {
-    selection.month = select.value;
-    for (const span of document.querySelectorAll('.selected-period')) {
-      span.textContent = selection.month === 'all' ? '' : ' in ' + periodLabel();
-    }
-    renderHeatmap();
-    renderComparison();
-    renderRideIdeas();
+  renderExplorer();
+  renderComparison();
+  renderRideIdeas();
+}
+
+function renderExplorer() {
+  const timeline = selection.view === 'timeline';
+  updatePressed(byId('view-control'), 'view', selection.view);
+  byId('timeline-view').textContent = selection.view === 'month' ? '← Back to timeline' : 'Monthly timeline';
+  byId('timeline-panel').hidden = !timeline;
+  byId('hourly-panel').hidden = timeline;
+  if (timeline) renderTimeline();
+  else renderHeatmap();
+}
+
+function renderTimeline() {
+  const { bridge, direction } = selection;
+  const months = Object.keys(data.monthly).sort();
+  const points = months.map(month => {
+    const rows = data.monthly[month].filter(row => row.bridge === bridge && row.direction === direction);
+    const total = rows.reduce((sum, row) => sum + row.total, 0);
+    const complete = rows.length === 48 && rows.every(row => row.n === row.expected);
+    return { month, value: complete ? total / daysInPeriod.get(month).size : null };
   });
+  const max = Math.max(1, ...points.map(point => point.value));
+  const unit = 10 ** Math.floor(Math.log10(max / 4));
+  const step = Math.ceil(max / (4 * unit)) * unit;
+  const ceiling = 4 * step;
+  byId('timeline-title').textContent = bridgeById.get(bridge).name + ' · Average daily crossings';
+  const plot = byId('timeline');
+  const grid = element('div', null, 'timeline-grid');
+  grid.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i <= 4; i++) {
+    const tick = element('span', format(i * step));
+    tick.style.bottom = (i * 25) + '%';
+    grid.append(tick);
+  }
+  const bars = points.map(({ month, value }, index) => {
+    const button = element('button', null, 'month-bar');
+    button.type = 'button';
+    button.dataset.month = month;
+    const full = monthLabel(month);
+    const label = element('span', full.slice(0, 3), 'bar-month');
+    const year = month.slice(0, 4);
+    label.append(element('small', year, index === 0 || month.endsWith('-01') ? 'year-start' : ''));
+    const height = value == null ? 0 : value / ceiling * 100;
+    const valueLabel = value == null ? '—' : format(Math.round(value));
+    button.style.setProperty('--size', height + '%');
+    button.setAttribute('aria-label', full + ', ' + (value == null ? 'incomplete data' : format(value) + ' average daily crossings') + '. Open hourly heatmap');
+    button.append(label, element('span', null, 'bar-fill'), element('span', valueLabel, 'bar-value'));
+    button.addEventListener('click', () => {
+      setView('month', month);
+      byId('chart-title').focus({ preventScroll: true });
+      byId('view-control').scrollIntoView({ block: 'nearest' });
+    });
+    return button;
+  });
+  plot.replaceChildren(grid, ...bars);
 }
 
 function chooseBridge(id, day = selection.day, hour = selection.hour) {
@@ -124,24 +184,26 @@ function chooseBridge(id, day = selection.day, hour = selection.hour) {
   select.value = selection.direction;
   byId('direction-control').hidden = directions.length < 2;
   renderMap();
-  renderHeatmap();
+  renderExplorer();
   renderRideIdeas();
 }
 
 function renderLegend() {
+  const limits = bins();
   const steps = element('span', null, 'legend-steps');
   steps.setAttribute('aria-hidden', 'true');
   palette.forEach((value, index) => {
     const swatch = element('i', null, 'swatch');
     swatch.style.background = value;
-    const lower = index === 0 ? 0 : bins[index - 1];
-    swatch.title = index === bins.length ? lower + '+ cyclists' : lower + ' to under ' + bins[index] + ' cyclists';
+    const lower = index === 0 ? 0 : limits[index - 1];
+    swatch.title = index === limits.length ? lower + '+ crossings' : lower + ' to under ' + limits[index] + ' crossings';
     steps.append(swatch);
   });
-  byId('legend').append(element('span', '0'), steps, element('span', bins.at(-1) + '+ cyclists'));
+  byId('legend').replaceChildren(element('span', '0'), steps, element('span', format(limits.at(-1)) + '+ crossings'));
 }
 
 function renderHeatmap() {
+  renderLegend();
   const table = byId('heatmap');
   const head = table.createTHead();
   head.replaceChildren();
@@ -170,9 +232,9 @@ function renderHeatmap() {
       button.type = 'button';
       button.dataset.day = day;
       button.dataset.hour = String(hour);
-      button.style.setProperty('--cell', color(values?.median ?? 0));
+      button.style.setProperty('--cell', color(values?.average ?? 0));
       button.classList.toggle('missing', !available(values));
-      const description = values?.median == null ? 'No observed hours' : format(values.median) + ' median cyclists' + (available(values) ? '' : ', limited data');
+      const description = values?.average == null ? 'No observed hours' : format(values.average) + ' average crossings' + (available(values) ? '' : ', limited data');
       button.setAttribute('aria-label', dayNames[day] + ' ' + windowLabel(hour) + ', ' + description);
       button.addEventListener('click', () => selectHour(day, hour));
       button.addEventListener('pointerenter', event => {
@@ -184,8 +246,8 @@ function renderHeatmap() {
   }
   table.onpointerleave = () => renderDetail(selection.day, selection.hour);
   const bridgeName = bridgeById.get(selection.bridge).name;
-  byId('chart-title').textContent = bridgeName + ' · Typical cyclists per hour' + (selection.month === 'all' ? '' : ' in ' + periodLabel());
-  table.setAttribute('aria-label', bridgeName + ', ' + periodLabel() + ', median bicycle counts by hour and day type');
+  byId('chart-title').textContent = bridgeName + ' · Average crossings per hour' + (selection.month === 'all' ? '' : ' in ' + periodLabel());
+  table.setAttribute('aria-label', bridgeName + ', ' + periodLabel() + ', average bicycle counts by hour and day type');
   selectHour(selection.day, selection.hour);
   renderDataTable();
 }
@@ -222,7 +284,7 @@ function renderDetail(day, hour) {
   const detail = byId('hour-detail');
   const fields = [
     [windowLabel(hour), dayNames[day]],
-    [format(row?.median), 'Median cyclists'],
+    [format(row?.average), 'Average crossings'],
     [row ? row.n + ' of ' + row.expected : '—', 'Observed hours'],
   ];
   detail.replaceChildren(...fields.map(([value, label]) => {
@@ -237,7 +299,7 @@ function renderDataTable() {
   const table = element('table', null, 'numbers');
   table.createCaption().textContent = 'Hourly counts for ' + bridgeById.get(selection.bridge).name + ' · ' + periodLabel() + ' · ' + byId('direction-select').selectedOptions[0].text;
   const heading = table.createTHead().insertRow();
-  for (const title of ['Day', 'Hour', 'Median', 'Observed', 'Coverage']) {
+  for (const title of ['Day', 'Hour', 'Average', 'Median', 'Observed', 'Coverage']) {
     const header = element('th', title);
     header.scope = 'col';
     heading.append(header);
@@ -245,7 +307,7 @@ function renderDataTable() {
   const body = table.createTBody();
   for (const row of filteredRows()) {
     const current = body.insertRow();
-    for (const value of [dayNames[row.dayType], hourLabel(row.hour), format(row.median), row.n, percent(row.coverage)]) current.insertCell().textContent = value;
+    for (const value of [dayNames[row.dayType], hourLabel(row.hour), format(row.average), format(row.median), row.n, percent(row.coverage)]) current.insertCell().textContent = value;
   }
   byId('table-wrap').replaceChildren(table);
 }
@@ -253,7 +315,7 @@ function renderDataTable() {
 function chooseHour(bridge, direction, day, start, end, busiest = false) {
   const rows = filteredRows(bridge, direction).filter(row => row.dayType === day && row.hour >= start && row.hour < end && available(row));
   const order = busiest ? -1 : 1;
-  return rows.sort((a, b) => order * (a.median - b.median) || a.hour - b.hour)[0];
+  return rows.sort((a, b) => order * (a.average - b.average) || a.hour - b.hour)[0];
 }
 
 function hourButton(row, text) {
@@ -264,6 +326,7 @@ function hourButton(row, text) {
   button.setAttribute('aria-label', 'See ' + bridge.name + ' ' + dayNames[row.dayType] + ' ' + windowLabel(row.hour) + ', ' + direction);
   button.addEventListener('click', () => {
     selection.direction = row.direction;
+    selection.view = selection.month === 'all' ? 'average' : 'month';
     chooseBridge(row.bridge, row.dayType, row.hour);
     const current = byId('heatmap').querySelector('button[tabindex="0"]');
     const viewport = byId('heatmap').parentElement;
@@ -289,7 +352,7 @@ function renderRideIdeas() {
     }
     target.replaceChildren(
       hourButton(row, dayNames[row.dayType] + ' ' + windowLabel(row.hour)),
-      element('span', format(row.median) + ' median cyclists')
+      element('span', format(row.average) + ' crossings on average')
     );
   }
 }
@@ -301,7 +364,7 @@ function renderComparison() {
     const quiet = chooseHour(bridge.id, 'both', selection.compareDay, 7, 20);
     card.append(element('h3', bridge.name), element('strong', quiet ? windowLabel(quiet.hour) : 'Limited data'));
     if (!quiet) return card;
-    card.append(element('p', format(quiet.median) + ' median cyclists'));
+    card.append(element('p', format(quiet.average) + ' crossings on average'));
     card.append(hourButton(quiet, 'See this hour'));
     return card;
   });
@@ -370,7 +433,7 @@ function renderMap() {
   for (const [id, crossing] of Object.entries(crossings)) {
     const [first, second] = crossing.ends.map(project);
     const center = first.map((number, index) => (number + second[index]) / 2);
-    const current = id === selection.bridge;
+    const current = selection.bridge === 'overall' || id === selection.bridge;
     const marker = byId('map-points').querySelector('[data-bridge="' + id + '"]');
     const left = Math.max(6, Math.min(width - marker.offsetWidth - 6, center[0] + crossing.offset[0]));
     const top = center[1] + crossing.offset[1];
@@ -398,9 +461,15 @@ function renderMap() {
 
 if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   makeBridgeButtons();
-  makeMonthControl();
+  byId('average-view').addEventListener('click', () => setView('average'));
+  byId('timeline-view').addEventListener('click', () => {
+    const previousMonth = selection.month;
+    setView('timeline');
+    if (previousMonth !== 'all') {
+      byId('timeline').querySelector('[data-month="' + previousMonth + '"]').focus({ preventScroll: true });
+    }
+  });
   byId('plan-bridge').addEventListener('change', event => chooseBridge(event.target.value));
-  renderLegend();
   chooseBridge(selection.bridge);
   renderComparison();
   renderMethods();
@@ -411,7 +480,7 @@ if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   }
   byId('direction-select').addEventListener('change', event => {
     selection.direction = event.target.value;
-    renderHeatmap();
+    renderExplorer();
   });
   byId('day-control').addEventListener('click', event => {
     if (event.target.dataset.day) {
@@ -422,6 +491,7 @@ if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   new ResizeObserver(renderMap).observe(byId('bridge-map'));
 } else {
   byId('data-error').hidden = false;
+  byId('view-control').hidden = true;
   byId('data-error').textContent = 'The count summaries could not load. Reopen the report with the full project folder available.';
   byId('table-details').hidden = true;
   byId('compare').hidden = true;
