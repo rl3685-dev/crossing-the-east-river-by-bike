@@ -76,6 +76,7 @@ h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
 #timeline-hint { color: var(--muted); font-size: .83rem; }
 #timeline { position: relative; display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); height: clamp(185px,23vw,255px); margin: 2.6rem 0 3.25rem 3.5rem; font-variant-numeric: tabular-nums; }
 .timeline-grid { position: absolute; inset: 0; pointer-events: none; }
+.timeline-scale { display: none; }
 .timeline-grid span { position: absolute; right: 100%; width: 3.5rem; text-align: right; padding-right: .55rem; font-size: .73rem; color: var(--muted); transform: translateY(50%); }
 .timeline-grid span::after { content: ''; position: absolute; left: 100%; width: var(--grid-width); top: 50%; border-top: 1px solid var(--line); }
 .timeline-grid { container-type: inline-size; --grid-width: 100cqw; }
@@ -178,9 +179,12 @@ details summary { cursor: pointer; color: var(--deep); font-size: .85rem; font-w
   .explorer-toolbar { padding-bottom: .25rem; }
   .view-switch { padding-inline: .97rem; gap: 1rem; }
   .view-switch button { font-size: .8rem; }
-  #timeline { display: flex; flex-direction: column; height: auto; margin: .9rem 0 0; }
+  #timeline { --label-width: 4.6rem; --count-width: 3.6rem; display: flex; flex-direction: column; height: auto; margin: .9rem 0 0; }
   .timeline-grid { display: none; }
-  .month-bar { display: grid; grid-template-columns: 4.6rem minmax(0,1fr) 3.6rem; align-items: center; min-height: 36px; font-size: .77rem; }
+  .timeline-scale { display: grid; grid-template-columns: repeat(3, 1fr); margin-inline: var(--label-width) var(--count-width); padding-bottom: .15rem; border-bottom: 1px solid var(--line); font-size: .68rem; color: var(--muted); }
+  .timeline-scale span:nth-child(2) { text-align: center; }
+  .timeline-scale span:last-child { text-align: right; }
+  .month-bar { display: grid; grid-template-columns: var(--label-width) minmax(0,1fr) var(--count-width); align-items: center; min-height: 36px; font-size: .77rem; }
   .bar-fill { position: static; width: var(--size); height: 1.15rem; border-radius: 0 3px 3px 0; }
   .bar-month, .bar-value { position: static; text-align: left; }
   .bar-value { text-align: right; width: auto; transform: none; padding: 0; }

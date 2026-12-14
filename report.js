@@ -124,21 +124,39 @@ function renderExplorer() {
   else renderHeatmap();
 }
 
+// Compute the two scales once, independent of the active bridge and direction.
+// A single bridge shares its scale with all other individual bridges.
+const timelineSeries = new Map();
+const timelineSteps = new Map();
+for (const [id, bridge] of bridgeById) {
+  const scope = id === 'overall' ? 'overall' : 'individual';
+  const series = new Map();
+  timelineSeries.set(id, series);
+  for (const { id: direction } of bridge.directions) {
+    const points = Object.keys(data.monthly).sort().map(month => {
+      const rows = data.monthly[month].filter(row => row.bridge === id && row.direction === direction);
+      const total = rows.reduce((sum, row) => sum + row.total, 0);
+      const complete = rows.length === 48 && rows.every(row => row.n === row.expected);
+      return { month, value: complete ? total / daysInPeriod.get(month).size : null };
+    });
+    series.set(direction, points);
+    const max = Math.max(1, ...points.map(point => point.value));
+    const unit = 10 ** Math.floor(Math.log10(max / 4));
+    const step = Math.ceil(max / (4 * unit)) * unit;
+    timelineSteps.set(scope, Math.max(timelineSteps.get(scope) ?? 0, step));
+  }
+}
+
 function renderTimeline() {
   const { bridge, direction } = selection;
-  const months = Object.keys(data.monthly).sort();
-  const points = months.map(month => {
-    const rows = data.monthly[month].filter(row => row.bridge === bridge && row.direction === direction);
-    const total = rows.reduce((sum, row) => sum + row.total, 0);
-    const complete = rows.length === 48 && rows.every(row => row.n === row.expected);
-    return { month, value: complete ? total / daysInPeriod.get(month).size : null };
-  });
-  const max = Math.max(1, ...points.map(point => point.value));
-  const unit = 10 ** Math.floor(Math.log10(max / 4));
-  const step = Math.ceil(max / (4 * unit)) * unit;
+  const points = timelineSeries.get(bridge).get(direction);
+  const step = timelineSteps.get(bridge === 'overall' ? 'overall' : 'individual');
   const ceiling = 4 * step;
   byId('timeline-title').textContent = bridgeById.get(bridge).name + ' · Average daily crossings';
   const plot = byId('timeline');
+  const mobileScale = element('div', null, 'timeline-scale');
+  mobileScale.setAttribute('aria-hidden', 'true');
+  mobileScale.append(element('span', '0'), element('span', format(ceiling / 2)), element('span', format(ceiling)));
   const grid = element('div', null, 'timeline-grid');
   grid.setAttribute('aria-hidden', 'true');
   for (let i = 0; i <= 4; i++) {
@@ -166,7 +184,7 @@ function renderTimeline() {
     });
     return button;
   });
-  plot.replaceChildren(grid, ...bars);
+  plot.replaceChildren(grid, mobileScale, ...bars);
 }
 
 function chooseBridge(id, day = selection.day, hour = selection.hour) {
