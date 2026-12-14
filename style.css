@@ -58,7 +58,7 @@ h1 em { color: var(--accent); font-weight: inherit; white-space: nowrap; }
 .map-figure figcaption { margin-top: .7rem; color: var(--muted); font-size: .76rem; }
 .section { scroll-margin-top: 25px; }
 .section-intro { display: grid; align-items: end; grid-template-columns: 1.08fr .92fr; gap: 2.4rem; margin-bottom: 1.25rem; }
-.section-intro h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
+h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
 .section-intro > p { max-width: 45ch; margin-bottom: .16rem; color: var(--muted); }
 .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--white); box-shadow: 0 4px 11px #162a2908; }
 .explorer-toolbar { display: flex; justify-content: space-between; align-items: end; gap: 1.1rem; flex-wrap: wrap; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); }
@@ -78,6 +78,8 @@ h1 em { color: var(--accent); font-weight: inherit; white-space: nowrap; }
 .heat-scroll { overflow: auto; padding: 3px 3px 9px; margin-inline: -3px; }
 .heatmap { width: 100%; min-width: 692px; border-collapse: separate; border-spacing: 3px 5px; table-layout: fixed; }
 .heatmap th { font-size: .71rem; font-weight: 640; color: var(--muted); }
+.heatmap th span { display: block; position: relative; left: 50%; transform: translateX(-50%); width: max-content; font-variant-numeric: tabular-nums; }
+.heatmap th:nth-child(2) span { left: max(50%, 1.5em); }
 .heatmap th:first-child { width: 74px; text-align: left; position: sticky; left: 0; background: var(--white); z-index: 2; }
 .heatmap td { padding: 0; }
 .heatmap button { display: block; width: 100%; height: 43px; border: 1px solid #33574a29; border-radius: 4px; background: var(--cell); position: relative; }
@@ -87,7 +89,7 @@ h1 em { color: var(--accent); font-weight: inherit; white-space: nowrap; }
 .chart-note { display: flex; justify-content: space-between; gap: .6rem; font-size: .73rem; color: var(--muted); margin-bottom: .9rem; }
 .chart-note .swatch { margin-right: .23rem; }
 .scroll-hint { display: none; }
-.detail { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; align-items: center; gap: .75rem; padding: .9rem 1rem; background: #eff2e8; border-radius: 8px; }
+.detail { display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; gap: .75rem; padding: .9rem 1rem; background: #eff2e8; border-radius: 8px; }
 .detail strong, .detail span { display: block; }
 .detail strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .detail span { color: var(--muted); font-size: .73rem; }
@@ -100,17 +102,24 @@ details summary { cursor: pointer; color: var(--deep); font-size: .85rem; font-w
 .numbers thead { position: sticky; top: 0; background: #eff2e8; }
 .numbers th, .numbers td { padding: .4rem .55rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .numbers th:first-child, .numbers td:first-child { text-align: left; }
-.compare { padding-block: clamp(3.9rem, 8vw, 6.2rem); }
-.compare-control { margin-bottom: .9rem; }
+.compare, .plan { padding-block: clamp(2.8rem, 5vw, 4.8rem); }
+.compare-control { margin-block: 1.25rem .9rem; }
 .compare-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
 .compare-card { min-height: 155px; padding: 1rem; background: var(--white); border: 1px solid var(--line); border-radius: 9px; }
 .compare-card h3 { font-size: .91rem; margin-bottom: .68rem; }
 .compare-card strong { display: block; font-family: var(--display); font-weight: 500; font-size: clamp(1.15rem, 2.1vw, 1.7rem); line-height: 1.12; }
 .compare-card p { color: var(--muted); font-size: .78rem; margin-top: .35rem; }
-.compare-card button { margin-top: .67rem; border: 0; padding: 0; color: var(--deep); background: none; text-align: left; font-size: .76rem; text-decoration: underline; text-underline-offset: .2em; font-weight: 700; }
-.finding { margin-top: 1rem; border-left: 3px solid var(--accent); padding: .65rem .85rem; background: #eef0e7; color: var(--muted); font-size: .875rem; }
-.finding strong { color: var(--ink); }
-.compare-note { margin-top: .8rem; font-size: .84rem; color: var(--muted); }
+.hour-link { margin-top: .67rem; border: 0; padding: 0; color: var(--deep); background: none; text-align: left; font-size: .76rem; text-decoration: underline; text-underline-offset: .2em; font-weight: 700; }
+.hour-link:hover { color: var(--accent); }
+.plan { border-top: 1px solid var(--line); }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .85rem; }
+.plan-head select { margin-left: .45rem; }
+.ride-ideas { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); margin-top: 1.8rem; }
+.ride-ideas article { display: flex; flex-direction: column; }
+.ride-ideas h3 { font-size: 1.08rem; margin-bottom: .55rem; }
+.ride-ideas p { font-size: .93rem; color: var(--muted); margin-bottom: auto; }
+.ride-ideas .hour-link { margin-top: 1.1rem; font-size: .91rem; font-variant-numeric: tabular-nums; }
+.ride-ideas span { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; }
 .methods { background: #eef0e7; border-block: 1px solid var(--line); padding-block: clamp(2.5rem, 6vw, 4.8rem); }
 .methods-grid { margin-top: 1.9rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2.1rem; }
 .methods-grid h3, .sources h3 { font-size: 1.04rem; margin-bottom: .64rem; }
@@ -144,12 +153,19 @@ details summary { cursor: pointer; color: var(--deep); font-size: .85rem; font-w
   h1 { max-width: 11em; }
   .map-panel { height: 340px; }
   .explorer-toolbar, .chart-body { padding: .97rem; }
-  .detail { grid-template-columns: 1fr 1fr; }
-  .methods-grid { grid-template-columns: 1fr; gap: 1.3rem; }
+  .methods-grid, .ride-ideas { grid-template-columns: 1fr; gap: 1.3rem; }
+  .ride-ideas .hour-link { margin-top: .55rem; }
   .chart-note { flex-wrap: wrap; }
 }
+@media (max-width: 500px) {
+  .masthead { flex-direction: column; align-items: start; gap: .65rem; padding-block: .85rem; }
+  nav { width: 100%; justify-content: space-between; }
+  .detail { grid-template-columns: 1fr 1fr; }
+  .detail > div:first-child { grid-column: 1 / -1; display: flex; align-items: baseline; gap: .5rem; }
+  .compare-card { padding: .7rem; }
+}
 @media (max-width: 345px) {
-  .masthead { flex-wrap: wrap; padding-block: .6rem; }
+  .compare-list { grid-template-columns: 1fr; }
   .map-panel { height: 310px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -29,15 +29,12 @@ function element(tag, content, className) {
   return node;
 }
 
-function hourLabel(hour, short = false) {
-  const display = hour % 12 || 12;
-  const meridiem = hour % 24 < 12 ? 'a.m.' : 'p.m.';
-  return short ? display + meridiem[0] : display + ' ' + meridiem;
+function hourLabel(hour) {
+  return String(hour).padStart(2, '0') + ':00';
 }
 
 function windowLabel(hour) {
-  if (hour % 12 === 11) return hourLabel(hour) + '–' + hourLabel(hour + 1);
-  return (hour % 12 || 12) + '–' + hourLabel(hour + 1);
+  return hourLabel(hour) + '–' + hourLabel(hour + 1);
 }
 
 function format(value) {
@@ -74,6 +71,7 @@ function makeBridgeButtons() {
     tab.dataset.bridge = id;
     tab.addEventListener('click', () => chooseBridge(id));
     byId('bridge-control').append(tab);
+    byId('plan-bridge').add(new Option(bridgeById.get(id).name, id));
 
     const marker = element('button', name, 'map-point');
     marker.type = 'button';
@@ -92,6 +90,7 @@ function chooseBridge(id, day = selection.day, hour = selection.hour) {
   if (!bridgeById.has(id)) return;
   const directions = bridgeById.get(id).directions ?? [];
   selection.bridge = id;
+  byId('plan-bridge').value = id;
   selection.day = day;
   selection.hour = hour;
   if (!directions.some(direction => direction.id === selection.direction)) selection.direction = 'both';
@@ -103,6 +102,7 @@ function chooseBridge(id, day = selection.day, hour = selection.hour) {
   byId('direction-control').hidden = directions.length < 2;
   renderMap();
   renderHeatmap();
+  renderRideIdeas();
 }
 
 function renderLegend() {
@@ -127,7 +127,8 @@ function renderHeatmap() {
   dayHeader.scope = 'col';
   heading.append(dayHeader);
   for (let hour = 0; hour < 24; hour++) {
-    const label = element('th', hour % 3 === 0 ? hourLabel(hour, true) : '');
+    const label = element('th');
+    if (hour % 3 === 0) label.append(element('span', hourLabel(hour)));
     label.scope = 'col';
     label.setAttribute('aria-label', hourLabel(hour));
     heading.append(label);
@@ -197,7 +198,6 @@ function renderDetail(day, hour) {
   const fields = [
     [windowLabel(hour), dayNames[day]],
     [format(row?.median), 'Median cyclists'],
-    [row?.q1 == null ? '—' : format(row.q1) + '–' + format(row.q3), 'Middle 50% of observations'],
     [row ? row.n + ' of ' + row.expected : '—', 'Observed hours'],
   ];
   detail.replaceChildren(...fields.map(([value, label]) => {
@@ -212,7 +212,7 @@ function renderDataTable() {
   const table = element('table', null, 'numbers');
   table.createCaption().textContent = 'Hourly counts for ' + bridgeById.get(selection.bridge).name;
   const heading = table.createTHead().insertRow();
-  for (const title of ['Day', 'Hour', 'Median', '25th pct.', '75th pct.', 'Observed', 'Coverage']) {
+  for (const title of ['Day', 'Hour', 'Median', 'Observed', 'Coverage']) {
     const header = element('th', title);
     header.scope = 'col';
     heading.append(header);
@@ -220,37 +220,64 @@ function renderDataTable() {
   const body = table.createTBody();
   for (const row of filteredRows()) {
     const current = body.insertRow();
-    for (const value of [dayNames[row.dayType], hourLabel(row.hour), format(row.median), format(row.q1), format(row.q3), row.n, percent(row.coverage)]) current.insertCell().textContent = value;
+    for (const value of [dayNames[row.dayType], hourLabel(row.hour), format(row.median), row.n, percent(row.coverage)]) current.insertCell().textContent = value;
   }
   byId('table-wrap').replaceChildren(table);
 }
 
-function chooseQuietHour(bridge) {
-  const daytime = filteredRows(bridge, 'both').filter(row => row.dayType === selection.compareDay && row.hour >= 7 && row.hour < 20 && available(row));
-  return daytime.sort((first, second) => first.median - second.median || first.hour - second.hour)[0];
+function chooseHour(bridge, direction, day, start, end, busiest = false) {
+  const rows = filteredRows(bridge, direction).filter(row => row.dayType === day && row.hour >= start && row.hour < end && available(row));
+  const order = busiest ? -1 : 1;
+  return rows.sort((a, b) => order * (a.median - b.median) || a.hour - b.hour)[0];
+}
+
+function hourButton(row, text) {
+  const button = element('button', text, 'hour-link');
+  button.type = 'button';
+  const bridge = bridgeById.get(row.bridge);
+  const direction = bridge.directions.find(item => item.id === row.direction).label;
+  button.setAttribute('aria-label', 'See ' + bridge.name + ' ' + dayNames[row.dayType] + ' ' + windowLabel(row.hour) + ', ' + direction);
+  button.addEventListener('click', () => {
+    selection.direction = row.direction;
+    chooseBridge(row.bridge, row.dayType, row.hour);
+    const current = byId('heatmap').querySelector('button[tabindex="0"]');
+    const viewport = byId('heatmap').parentElement;
+    viewport.scrollLeft += current.getBoundingClientRect().left - viewport.getBoundingClientRect().left - viewport.clientWidth / 2;
+    current.focus({ preventScroll: true });
+    byId('explore').scrollIntoView({ block: 'start' });
+  });
+  return button;
+}
+
+function renderRideIdeas() {
+  const bridge = selection.bridge;
+  const ideas = [
+    ['ride-quiet', chooseHour(bridge, 'both', 'weekday', 7, 20)],
+    ['ride-commute', chooseHour(bridge, 'in', 'weekday', 7, 10)],
+    ['ride-social', chooseHour(bridge, 'both', 'weekend', 0, 24, true)],
+  ];
+  for (const [id, row] of ideas) {
+    const target = byId(id);
+    if (!row) {
+      target.textContent = 'Limited data';
+      continue;
+    }
+    target.replaceChildren(
+      hourButton(row, dayNames[row.dayType] + ' ' + windowLabel(row.hour)),
+      element('span', format(row.median) + ' median cyclists')
+    );
+  }
 }
 
 function renderComparison() {
   updatePressed(byId('day-control'), 'day', selection.compareDay);
   const cards = data.bridges.map(bridge => {
     const card = element('article', null, 'compare-card');
-    const quiet = chooseQuietHour(bridge.id);
+    const quiet = chooseHour(bridge.id, 'both', selection.compareDay, 7, 20);
     card.append(element('h3', bridge.name), element('strong', quiet ? windowLabel(quiet.hour) : 'Limited data'));
     if (!quiet) return card;
     card.append(element('p', format(quiet.median) + ' median cyclists'));
-    const button = element('button', 'See this hour');
-    button.type = 'button';
-    button.setAttribute('aria-label', 'See ' + bridge.name + ' ' + dayNames[quiet.dayType] + ' ' + windowLabel(quiet.hour));
-    button.addEventListener('click', () => {
-      selection.direction = 'both';
-      chooseBridge(bridge.id, quiet.dayType, quiet.hour);
-      const current = byId('heatmap').querySelector('button[tabindex="0"]');
-      const viewport = byId('heatmap').parentElement;
-      viewport.scrollLeft += current.getBoundingClientRect().left - viewport.getBoundingClientRect().left - viewport.clientWidth / 2;
-      current.focus({ preventScroll: true });
-      byId('explore').scrollIntoView({ block: 'start' });
-    });
-    card.append(button);
+    card.append(hourButton(quiet, 'See this hour'));
     return card;
   });
   byId('compare-list').replaceChildren(...cards);
@@ -348,6 +375,7 @@ function renderMap() {
 
 if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   makeBridgeButtons();
+  byId('plan-bridge').addEventListener('change', event => chooseBridge(event.target.value));
   renderLegend();
   chooseBridge(selection.bridge);
   renderComparison();
@@ -373,5 +401,6 @@ if (data?.hourly?.length && bridgeById.has(selection.bridge)) {
   byId('data-error').textContent = 'The count summaries could not load. Reopen the report with the full project folder available.';
   byId('table-details').hidden = true;
   byId('compare').hidden = true;
+  byId('plan').hidden = true;
   byId('download-counts').hidden = true;
 }
