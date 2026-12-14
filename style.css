@@ -59,6 +59,7 @@ h1 em { color: var(--accent); font-weight: inherit; white-space: nowrap; }
 .section { scroll-margin-top: 25px; }
 .section-intro { display: grid; align-items: end; grid-template-columns: 1.08fr .92fr; gap: 2.4rem; margin-bottom: 1.25rem; }
 h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
+#explore-title { font-size: clamp(2.2rem, 3.75vw, 3rem); text-wrap: balance; }
 .section-intro > p { max-width: 45ch; margin-bottom: .16rem; color: var(--muted); }
 .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--white); box-shadow: 0 4px 11px #162a2908; }
 .explorer-toolbar { display: flex; justify-content: space-between; align-items: end; gap: 1.1rem; flex-wrap: wrap; padding: 1.25rem 1.5rem .45rem; }
